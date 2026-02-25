@@ -1,0 +1,28 @@
+<TechnologyStack VERSION="0.2.0">
+  <Runtime>CPython 3.13</Runtime>
+  <Language>Python 3.13</Language>
+  <Framework>ScriptCLI</Framework>
+
+  <Dependencies>
+    <dep name="WooCommerce" version="&gt;=3.0.0" purpose="REST API client for WooCommerce" />
+    <dep name="openai" version="&gt;=1.12.0" purpose="OpenRouter-compatible LLM client" />
+    <dep name="python-dotenv" version="&gt;=1.0.0" purpose="Environment variable loading from .env" />
+    <dep name="tenacity" version="&gt;=8.2.3" purpose="Retry policy for Woo and LLM calls" />
+    <dep name="beautifulsoup4" version="&gt;=4.12.0" purpose="HTML stripping and text normalization" />
+    <dep name="requests" version="stdlib-adopted" purpose="HTTP transport for WooCommerce requests session" />
+    <dep name="sqlite3" version="stdlib" purpose="State persistence for processed products" />
+  </Dependencies>
+
+  <VersionConstraints>
+    <constraint lib="python" min="3.13.0" max="3.13.x" reason="Target runtime in local environment" />
+    <constraint lib="openai" min="1.12.0" max="1.x" reason="chat.completions API compatibility in codebase" />
+    <constraint lib="tenacity" min="8.2.3" max="8.x" reason="retry_if_exception and wait_exponential usage" />
+  </VersionConstraints>
+
+  <Tooling>
+    <tool name="env" value="venv" version="python-embedded" />
+    <tool name="entrypoint" value="admin.py/get_seo.py/send_seo.py" version="project-local" />
+    <tool name="logging" value="RotatingFileHandler" version="stdlib" />
+  </Tooling>
+</TechnologyStack>
+

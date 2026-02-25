@@ -1,0 +1,295 @@
+<DevelopmentPlan VERSION="0.2.0">
+  <Modules>
+    <M-CONFIG NAME="ConfigProvider" TYPE="UTILITY" LAYER="0" ORDER="1">
+      <contract>
+        <purpose>Load and validate runtime configuration from .env and defaults</purpose>
+        <inputs>
+          <param name="env_file" type="str" />
+        </inputs>
+        <outputs>
+          <param name="config" type="dict" />
+        </outputs>
+        <errors>
+          <error code="CFG-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-loadConfig PURPOSE="Read and validate mandatory configuration keys" />
+        <export-parseFeatureFlags PURPOSE="Parse bool and numeric feature flags from environment" />
+      </interface>
+      <depends>none</depends>
+    </M-CONFIG>
+
+    <M-LOGGING NAME="LoggingSetup" TYPE="UTILITY" LAYER="1" ORDER="1">
+      <contract>
+        <purpose>Create consistent rotating loggers for export, import, and admin flows</purpose>
+        <inputs>
+          <param name="logger_name" type="str" />
+          <param name="log_file" type="str" />
+        </inputs>
+        <outputs>
+          <param name="logger" type="logging.Logger" />
+        </outputs>
+        <errors>
+          <error code="LOG-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-buildLogger PURPOSE="Initialize stream and rotating file handlers" />
+      </interface>
+      <depends>M-CONFIG</depends>
+    </M-LOGGING>
+
+    <M-STATE NAME="StateRepository" TYPE="DATA_LAYER" LAYER="2" ORDER="1">
+      <contract>
+        <purpose>Persist processing states and errors in SQLite for idempotent product handling</purpose>
+        <inputs>
+          <param name="product_id" type="int" />
+          <param name="status" type="str" />
+        </inputs>
+        <outputs>
+          <param name="state" type="dict" />
+        </outputs>
+        <errors>
+          <error code="STATE-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-getOrMarkProcessing PURPOSE="Atomically skip already completed products" />
+        <export-markStatus PURPOSE="Store completed or failed status with timestamps" />
+        <export-getStats PURPOSE="Return aggregated processing stats" />
+      </interface>
+      <depends>M-CONFIG, M-LOGGING</depends>
+    </M-STATE>
+
+    <M-WOO NAME="WooCommerceGateway" TYPE="INTEGRATION" LAYER="2" ORDER="2">
+      <contract>
+        <purpose>Fetch and update WooCommerce products with retry-safe HTTP integration</purpose>
+        <inputs>
+          <param name="filters" type="dict" />
+          <param name="payload" type="dict" />
+        </inputs>
+        <outputs>
+          <param name="products" type="list" />
+          <param name="update_result" type="dict" />
+        </outputs>
+        <errors>
+          <error code="WOO-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-getProducts PURPOSE="Fetch products by status/category/date with pagination" />
+        <export-updateProductSeo PURPOSE="Apply approved SEO fields and related metadata to WooCommerce" />
+      </interface>
+      <depends>M-CONFIG, M-LOGGING</depends>
+    </M-WOO>
+
+    <M-LLM NAME="OpenRouterGateway" TYPE="INTEGRATION" LAYER="2" ORDER="3">
+      <contract>
+        <purpose>Generate SEO payload via OpenRouter models with fallback and JSON guardrails</purpose>
+        <inputs>
+          <param name="name" type="str" />
+          <param name="description" type="str" />
+          <param name="attributes" type="str" />
+        </inputs>
+        <outputs>
+          <param name="seo_data" type="dict" />
+        </outputs>
+        <errors>
+          <error code="LLM-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-generateSeoData PURPOSE="Produce normalized JSON SEO fields and FAQ blocks" />
+        <export-tryFallbackModels PURPOSE="Switch model on provider failures and location restrictions" />
+      </interface>
+      <depends>M-CONFIG, M-LOGGING</depends>
+    </M-LLM>
+
+    <M-SEO-RULES NAME="SeoRulesEngine" TYPE="CORE_LOGIC" LAYER="2" ORDER="4">
+      <contract>
+        <purpose>Apply quality gates and deterministic enrichment rules for SEO payloads</purpose>
+        <inputs>
+          <param name="product" type="dict" />
+          <param name="seo_data" type="dict" />
+        </inputs>
+        <outputs>
+          <param name="seo_data" type="dict" />
+          <param name="aux" type="dict" />
+        </outputs>
+        <errors>
+          <error code="SEO-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-validateSeoPayload PURPOSE="Check required fields, lengths, and banned words" />
+        <export-ensureUniqueness PURPOSE="Guarantee unique slug, SEO title, and SEO description" />
+        <export-buildFaqAndAttributes PURPOSE="Append structured FAQ and attributes HTML blocks" />
+        <export-buildIdentityAndRelated PURPOSE="Extract identity and suggest related products" />
+      </interface>
+      <depends>M-LOGGING</depends>
+    </M-SEO-RULES>
+
+    <M-EXPORT NAME="SeoExportService" TYPE="CORE_LOGIC" LAYER="3" ORDER="1">
+      <contract>
+        <purpose>Orchestrate export flow: fetch products, generate SEO, validate, and write JSON draft</purpose>
+        <inputs>
+          <param name="run_options" type="dict" />
+        </inputs>
+        <outputs>
+          <param name="export_data" type="dict" />
+        </outputs>
+        <errors>
+          <error code="EXP-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-runExport PURPOSE="Execute end-to-end export pipeline up to target products per run" />
+      </interface>
+      <depends>M-STATE, M-WOO, M-LLM, M-SEO-RULES</depends>
+    </M-EXPORT>
+
+    <M-IMPORT NAME="SeoImportService" TYPE="CORE_LOGIC" LAYER="3" ORDER="2">
+      <contract>
+        <purpose>Orchestrate import flow: load approved entries, validate, apply updates, and persist timestamps</purpose>
+        <inputs>
+          <param name="export_file" type="str" />
+        </inputs>
+        <outputs>
+          <param name="import_stats" type="dict" />
+        </outputs>
+        <errors>
+          <error code="IMP-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-runImport PURPOSE="Apply approved SEO records and update applied_at metadata" />
+      </interface>
+      <depends>M-WOO, M-SEO-RULES</depends>
+    </M-IMPORT>
+
+    <M-CLI-GET NAME="GetSeoCommand" TYPE="ENTRY_POINT" LAYER="4" ORDER="1">
+      <contract>
+        <purpose>Provide direct CLI command for export generation workflow</purpose>
+        <inputs>
+          <param name="argv" type="list" />
+        </inputs>
+        <outputs>
+          <param name="exit_code" type="int" />
+        </outputs>
+        <errors>
+          <error code="CLI-GET-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-main PURPOSE="Run SeoExportService from command-line entrypoint" />
+      </interface>
+      <depends>M-EXPORT</depends>
+    </M-CLI-GET>
+
+    <M-CLI-SEND NAME="SendSeoCommand" TYPE="ENTRY_POINT" LAYER="4" ORDER="2">
+      <contract>
+        <purpose>Provide direct CLI command for import application workflow</purpose>
+        <inputs>
+          <param name="argv" type="list" />
+        </inputs>
+        <outputs>
+          <param name="exit_code" type="int" />
+        </outputs>
+        <errors>
+          <error code="CLI-SEND-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-main PURPOSE="Run SeoImportService from command-line entrypoint" />
+      </interface>
+      <depends>M-IMPORT</depends>
+    </M-CLI-SEND>
+
+    <M-CLI-ADMIN NAME="AdminCLI" TYPE="ENTRY_POINT" LAYER="4" ORDER="3">
+      <contract>
+        <purpose>Provide interactive operations menu for status, config, and controlled pipeline execution</purpose>
+        <inputs>
+          <param name="stdin" type="interactive" />
+        </inputs>
+        <outputs>
+          <param name="menu_actions" type="list" />
+        </outputs>
+        <errors>
+          <error code="CLI-ADMIN-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-mainMenu PURPOSE="Run interactive administration menu" />
+        <export-showStatus PURPOSE="Display current config, db stats, and export file stats" />
+      </interface>
+      <depends>M-EXPORT, M-IMPORT, M-STATE</depends>
+    </M-CLI-ADMIN>
+
+    <M-LEGACY NAME="LegacyFullPipeline" TYPE="ENTRY_POINT" LAYER="4" ORDER="4">
+      <contract>
+        <purpose>Keep legacy one-shot pipeline execution path for compatibility and fallback operations</purpose>
+        <inputs>
+          <param name="argv" type="list" />
+        </inputs>
+        <outputs>
+          <param name="exit_code" type="int" />
+        </outputs>
+        <errors>
+          <error code="LEG-001" />
+        </errors>
+      </contract>
+      <interface>
+        <export-runLegacyPipeline PURPOSE="Execute consolidated pipeline flow from legacy main module" />
+      </interface>
+      <depends>M-EXPORT, M-IMPORT</depends>
+    </M-LEGACY>
+  </Modules>
+
+  <DataFlow>
+    <DF-EXPORT NAME="ExportSeoDrafts" TRIGGER="CLI get_seo or admin menu action">
+      <step-1>Load runtime config and filters from environment</step-1>
+      <step-2>Fetch WooCommerce products in descending creation date order</step-2>
+      <step-3>Skip already completed product IDs via SQLite state repository</step-3>
+      <step-4>Generate SEO JSON with LLM and apply deterministic SEO rules</step-4>
+      <step-5>Write normalized records to seo_export.json with approved default</step-5>
+    </DF-EXPORT>
+    <DF-IMPORT NAME="ApplyApprovedSeo" TRIGGER="CLI send_seo or admin menu action">
+      <step-1>Load seo_export.json and filter approved equals true</step-1>
+      <step-2>Validate payload quality and reject invalid records</step-2>
+      <step-3>Send updates to WooCommerce for name descriptions SEO meta alts and relations</step-3>
+      <step-4>Mark applied records with timestamp and set approved to false</step-4>
+      <step-5>Persist updated export file and emit import stats</step-5>
+    </DF-IMPORT>
+    <DF-OPS NAME="OperateAndObserve" TRIGGER="AdminCLI interaction">
+      <step-1>Show status from environment SQLite and export file</step-1>
+      <step-2>Allow editing selected environment settings</step-2>
+      <step-3>Execute export or import workflows as subprocesses</step-3>
+      <step-4>Provide log tailing and state reset operations</step-4>
+    </DF-OPS>
+  </DataFlow>
+
+  <ImplementationOrder>
+    <Phase-1 name="Foundation" status="done">
+      <step-1 module="M-CONFIG">Define validated configuration contract and parser</step-1>
+      <step-2 module="M-LOGGING">Unify logger setup with rotating handlers</step-2>
+      <step-3 module="M-STATE">Isolate SQLite state repository operations</step-3>
+    </Phase-1>
+    <Phase-2 name="Integrations" status="done">
+      <step-1 module="M-WOO">Stabilize WooCommerce gateway fetch and update APIs</step-1>
+      <step-2 module="M-LLM">Stabilize OpenRouter gateway with fallback model strategy</step-2>
+    </Phase-2>
+    <Phase-3 name="CoreLogic" status="done">
+      <step-1 module="M-SEO-RULES">Consolidate deterministic SEO quality and enrichment rules</step-1>
+      <step-2 module="M-EXPORT">Assemble export orchestration service</step-2>
+      <step-3 module="M-IMPORT">Assemble import orchestration service</step-3>
+    </Phase-3>
+    <Phase-4 name="EntryPoints" status="done">
+      <step-1 module="M-CLI-GET">Wire direct get command entrypoint</step-1>
+      <step-2 module="M-CLI-SEND">Wire direct send command entrypoint</step-2>
+      <step-3 module="M-CLI-ADMIN">Wire interactive admin entrypoint</step-3>
+      <step-4 module="M-LEGACY">Keep compatibility wrapper for legacy main workflow</step-4>
+    </Phase-4>
+  </ImplementationOrder>
+</DevelopmentPlan>
+

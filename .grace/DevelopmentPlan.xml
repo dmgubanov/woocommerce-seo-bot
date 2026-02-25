@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DevelopmentPlan>
+    <Phase name="Architecture_and_Setup">
+        <Contract id="CONT_001">Создание структуры проекта, конфигурация .env файла для ключей WooCommerce и OpenRouter.</Contract>
+    </Phase>
+    <Phase name="Core_Modules">
+        <Contract id="CONT_002">Реализация StateManager (SQLite) для отслеживания статусов товаров (Pending -> Processing -> Completed/Failed).</Contract>
+        <Contract id="CONT_003">Реализация WooCommerceClient: получение товаров батчами, фильтрация, обновление полей и meta_data для Yoast SEO.</Contract>
+        <Contract id="CONT_004">Реализация LLMProcessor: интеграция с OpenRouter (Gemini 3 Flash), очистка JSON, rate limiting (tenacity).</Contract>
+    </Phase>
+    <Phase name="Orchestration_and_Pipelines">
+        <Contract id="CONT_005">Разработка SeoUpdaterPipeline: связывание модулей, логика Dry Run и Draft mode.</Contract>
+        <Contract id="CONT_006">Интеграция глобальной обработки ошибок с Contract ID (CONT_ERR_XXX).</Contract>
+    </Phase>
+</DevelopmentPlan>

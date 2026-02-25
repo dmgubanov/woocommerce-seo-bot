@@ -1,0 +1,29 @@
+<RequirementsAnalysis VERSION="0.2.0">
+  <UseCases>
+    <UC-001>
+      <Actor>User</Actor>
+      <Action>Запускает генерацию SEO-черновиков для новых товаров WooCommerce</Action>
+      <Goal>Получить файл предложенных SEO-изменений для ручной проверки</Goal>
+      <AcceptanceCriteria>После запуска появляется seo_export.json с товарами и полем approved</AcceptanceCriteria>
+    </UC-001>
+    <UC-002>
+      <Actor>User</Actor>
+      <Action>Утверждает выбранные товары и запускает импорт на сайт</Action>
+      <Goal>Применить только одобренные SEO-изменения в WooCommerce</Goal>
+      <AcceptanceCriteria>Для примененных товаров выставляется applied_at и approved сбрасывается в false</AcceptanceCriteria>
+    </UC-002>
+    <UC-003>
+      <Actor>System</Actor>
+      <Action>Выполняет защиту качества и устойчивости при интеграциях</Action>
+      <Goal>Снизить риски невалидных данных и сбоев внешних API</Goal>
+      <AcceptanceCriteria>Невалидные payload пропускаются, ретраимые ошибки повторяются, fallback-модели LLM используются при ограничениях</AcceptanceCriteria>
+    </UC-003>
+    <UC-004>
+      <Actor>Operator</Actor>
+      <Action>Управляет пайплайном через admin CLI</Action>
+      <Goal>Контролировать настройки, логи и состояние обработки без ручного редактирования кода</Goal>
+      <AcceptanceCriteria>Доступны команды статуса, запуска get/send, просмотра логов и сброса state.db</AcceptanceCriteria>
+    </UC-004>
+  </UseCases>
+</RequirementsAnalysis>
+

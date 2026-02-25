@@ -1,0 +1,184 @@
+<KnowledgeGraph>
+  <Project NAME="WP-woocommerce" VERSION="0.2.0">
+    <keywords>woocommerce, seo, openrouter, python, wordpress, ecommerce</keywords>
+    <annotation>Автоматическое обновление SEO-данных товаров WooCommerce с генерацией через OpenRouter и ручным утверждением перед импортом.</annotation>
+
+    <M-CONFIG NAME="ConfigProvider" TYPE="UTILITY">
+      <purpose>Load and validate runtime configuration from environment</purpose>
+      <path>src/config/config_provider.py</path>
+      <depends>none</depends>
+      <annotations>
+        <fn-loadConfig PURPOSE="Load required settings and defaults from .env" />
+        <fn-parseFeatureFlags PURPOSE="Normalize booleans and numeric options" />
+        <type-Config PURPOSE="Runtime configuration structure" />
+      </annotations>
+    </M-CONFIG>
+
+    <M-LOGGING NAME="LoggingSetup" TYPE="UTILITY">
+      <purpose>Create consistent logger instances with rotating handlers</purpose>
+      <path>src/common/logging_setup.py</path>
+      <depends>M-CONFIG</depends>
+      <annotations>
+        <fn-buildLogger PURPOSE="Create configured logger by target file and name" />
+      </annotations>
+    </M-LOGGING>
+
+    <M-STATE NAME="StateRepository" TYPE="DATA_LAYER">
+      <purpose>Persist product processing statuses and error diagnostics in SQLite</purpose>
+      <path>src/data/state_repository.py</path>
+      <depends>M-CONFIG, M-LOGGING</depends>
+      <annotations>
+        <class-StateRepository PURPOSE="Persistence API for processed products table" />
+        <fn-getOrMarkProcessing PURPOSE="Atomic check and mark processing state" />
+        <fn-markStatus PURPOSE="Write final status with optional error message" />
+        <fn-getStats PURPOSE="Provide aggregated status counts" />
+      </annotations>
+    </M-STATE>
+
+    <M-WOO NAME="WooCommerceGateway" TYPE="INTEGRATION">
+      <purpose>Integrate with WooCommerce REST API for product read and update operations</purpose>
+      <path>src/integrations/woocommerce_gateway.py</path>
+      <depends>M-CONFIG, M-LOGGING</depends>
+      <annotations>
+        <class-WooCommerceGateway PURPOSE="HTTP client wrapper around WooCommerce endpoints" />
+        <fn-getProducts PURPOSE="Fetch products with paging and filtering" />
+        <fn-updateProductSeo PURPOSE="Update SEO fields and related metadata on product" />
+      </annotations>
+    </M-WOO>
+
+    <M-LLM NAME="OpenRouterGateway" TYPE="INTEGRATION">
+      <purpose>Integrate with OpenRouter-compatible models for SEO text generation</purpose>
+      <path>src/integrations/openrouter_gateway.py</path>
+      <depends>M-CONFIG, M-LOGGING</depends>
+      <annotations>
+        <class-OpenRouterGateway PURPOSE="LLM API wrapper with fallback model support" />
+        <fn-generateSeoData PURPOSE="Generate strict JSON SEO payload" />
+        <fn-tryFallbackModels PURPOSE="Retry alternative models on provider failures" />
+      </annotations>
+    </M-LLM>
+
+    <M-SEO-RULES NAME="SeoRulesEngine" TYPE="CORE_LOGIC">
+      <purpose>Apply deterministic SEO quality validation and enrichment rules</purpose>
+      <path>src/core/seo_rules_engine.py</path>
+      <depends>M-LOGGING</depends>
+      <annotations>
+        <class-SeoRulesEngine PURPOSE="Reusable SEO normalization and validation component" />
+        <fn-validateSeoPayload PURPOSE="Validate required fields and text length constraints" />
+        <fn-ensureUniqueness PURPOSE="Ensure unique slug and metadata values" />
+        <fn-buildFaqAndAttributes PURPOSE="Append structured FAQ and attributes blocks" />
+        <fn-buildIdentityAndRelated PURPOSE="Extract identity fields and suggest related products" />
+      </annotations>
+    </M-SEO-RULES>
+
+    <M-EXPORT NAME="SeoExportService" TYPE="CORE_LOGIC">
+      <purpose>Orchestrate SEO export pipeline from product retrieval to JSON draft output</purpose>
+      <path>src/core/seo_export_service.py</path>
+      <depends>M-STATE, M-WOO, M-LLM, M-SEO-RULES</depends>
+      <annotations>
+        <class-SeoExportService PURPOSE="End-to-end export orchestration service" />
+        <fn-runExport PURPOSE="Run generation flow with filters retries and status tracking" />
+      </annotations>
+    </M-EXPORT>
+
+    <M-IMPORT NAME="SeoImportService" TYPE="CORE_LOGIC">
+      <purpose>Orchestrate approved SEO import and writeback of apply metadata</purpose>
+      <path>src/core/seo_import_service.py</path>
+      <depends>M-WOO, M-SEO-RULES</depends>
+      <annotations>
+        <class-SeoImportService PURPOSE="End-to-end import orchestration service" />
+        <fn-runImport PURPOSE="Apply approved records and persist apply timestamps" />
+      </annotations>
+    </M-IMPORT>
+
+    <M-CLI-GET NAME="GetSeoCommand" TYPE="ENTRY_POINT">
+      <purpose>CLI entrypoint for SEO export generation command</purpose>
+      <path>src/cli/get_seo_command.py</path>
+      <depends>M-EXPORT</depends>
+      <annotations>
+        <fn-main PURPOSE="Start export command workflow" />
+      </annotations>
+    </M-CLI-GET>
+
+    <M-CLI-SEND NAME="SendSeoCommand" TYPE="ENTRY_POINT">
+      <purpose>CLI entrypoint for SEO import command</purpose>
+      <path>src/cli/send_seo_command.py</path>
+      <depends>M-IMPORT</depends>
+      <annotations>
+        <fn-main PURPOSE="Start import command workflow" />
+      </annotations>
+    </M-CLI-SEND>
+
+    <M-CLI-ADMIN NAME="AdminCLI" TYPE="ENTRY_POINT">
+      <purpose>Interactive admin entrypoint for status configuration and operational actions</purpose>
+      <path>src/cli/admin_cli.py</path>
+      <depends>M-EXPORT, M-IMPORT, M-STATE</depends>
+      <annotations>
+        <fn-mainMenu PURPOSE="Run interactive command menu for operators" />
+        <fn-showStatus PURPOSE="Display current environment and state statistics" />
+      </annotations>
+    </M-CLI-ADMIN>
+
+    <M-LEGACY NAME="LegacyFullPipeline" TYPE="ENTRY_POINT">
+      <purpose>Legacy consolidated pipeline entrypoint for compatibility use</purpose>
+      <path>src/cli/legacy_full_pipeline.py</path>
+      <depends>M-EXPORT, M-IMPORT</depends>
+      <annotations>
+        <fn-runLegacyPipeline PURPOSE="Run historical full-cycle process in one command" />
+      </annotations>
+    </M-LEGACY>
+
+    <CrossLink from="M-LOGGING" to="M-CONFIG" relation="depends-on" />
+    <CrossLink from="M-CONFIG" to="M-LOGGING" relation="used-by" />
+
+    <CrossLink from="M-STATE" to="M-CONFIG" relation="depends-on" />
+    <CrossLink from="M-CONFIG" to="M-STATE" relation="used-by" />
+    <CrossLink from="M-STATE" to="M-LOGGING" relation="depends-on" />
+    <CrossLink from="M-LOGGING" to="M-STATE" relation="used-by" />
+
+    <CrossLink from="M-WOO" to="M-CONFIG" relation="depends-on" />
+    <CrossLink from="M-CONFIG" to="M-WOO" relation="used-by" />
+    <CrossLink from="M-WOO" to="M-LOGGING" relation="depends-on" />
+    <CrossLink from="M-LOGGING" to="M-WOO" relation="used-by" />
+
+    <CrossLink from="M-LLM" to="M-CONFIG" relation="depends-on" />
+    <CrossLink from="M-CONFIG" to="M-LLM" relation="used-by" />
+    <CrossLink from="M-LLM" to="M-LOGGING" relation="depends-on" />
+    <CrossLink from="M-LOGGING" to="M-LLM" relation="used-by" />
+
+    <CrossLink from="M-SEO-RULES" to="M-LOGGING" relation="depends-on" />
+    <CrossLink from="M-LOGGING" to="M-SEO-RULES" relation="used-by" />
+
+    <CrossLink from="M-EXPORT" to="M-STATE" relation="depends-on" />
+    <CrossLink from="M-STATE" to="M-EXPORT" relation="used-by" />
+    <CrossLink from="M-EXPORT" to="M-WOO" relation="depends-on" />
+    <CrossLink from="M-WOO" to="M-EXPORT" relation="used-by" />
+    <CrossLink from="M-EXPORT" to="M-LLM" relation="depends-on" />
+    <CrossLink from="M-LLM" to="M-EXPORT" relation="used-by" />
+    <CrossLink from="M-EXPORT" to="M-SEO-RULES" relation="depends-on" />
+    <CrossLink from="M-SEO-RULES" to="M-EXPORT" relation="used-by" />
+
+    <CrossLink from="M-IMPORT" to="M-WOO" relation="depends-on" />
+    <CrossLink from="M-WOO" to="M-IMPORT" relation="used-by" />
+    <CrossLink from="M-IMPORT" to="M-SEO-RULES" relation="depends-on" />
+    <CrossLink from="M-SEO-RULES" to="M-IMPORT" relation="used-by" />
+
+    <CrossLink from="M-CLI-GET" to="M-EXPORT" relation="depends-on" />
+    <CrossLink from="M-EXPORT" to="M-CLI-GET" relation="used-by" />
+
+    <CrossLink from="M-CLI-SEND" to="M-IMPORT" relation="depends-on" />
+    <CrossLink from="M-IMPORT" to="M-CLI-SEND" relation="used-by" />
+
+    <CrossLink from="M-CLI-ADMIN" to="M-EXPORT" relation="depends-on" />
+    <CrossLink from="M-EXPORT" to="M-CLI-ADMIN" relation="used-by" />
+    <CrossLink from="M-CLI-ADMIN" to="M-IMPORT" relation="depends-on" />
+    <CrossLink from="M-IMPORT" to="M-CLI-ADMIN" relation="used-by" />
+    <CrossLink from="M-CLI-ADMIN" to="M-STATE" relation="depends-on" />
+    <CrossLink from="M-STATE" to="M-CLI-ADMIN" relation="used-by" />
+
+    <CrossLink from="M-LEGACY" to="M-EXPORT" relation="depends-on" />
+    <CrossLink from="M-EXPORT" to="M-LEGACY" relation="used-by" />
+    <CrossLink from="M-LEGACY" to="M-IMPORT" relation="depends-on" />
+    <CrossLink from="M-IMPORT" to="M-LEGACY" relation="used-by" />
+  </Project>
+</KnowledgeGraph>
+
